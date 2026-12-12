@@ -385,6 +385,33 @@ int delete_sdp_line( struct sip_msg * msg, char * s, struct sdp_stream_cell *str
 }
 
 
+/* deletes the a=fmtp and the other per-payload attribute lines of the
+ * stream's payload with the given number - used for static payloads,
+ * which may have such lines even without an a=rtpmap one
+ * (e.g. "a=fmtp:18 annexb=no") */
+static int delete_static_payload_lines(struct sip_msg *msg,
+		struct sdp_stream_cell *cell, str *rtp_payload)
+{
+	sdp_payload_attr_t *attr;
+	int i;
+
+	for (attr = cell->payload_attr; attr; attr = attr->next) {
+		if (attr->rtp_payload.len != rtp_payload->len ||
+				strncmp(attr->rtp_payload.s, rtp_payload->s, rtp_payload->len))
+			continue;
+		/* a payload with an a=rtpmap line was already handled */
+		if (attr->rtp_enc.s)
+			return 0;
+		if (delete_sdp_line(msg, attr->fmtp_string.s, cell) < 0)
+			return -1;
+		for (i = 0; i < attr->custom_attrs_size; i++)
+			if (delete_sdp_line(msg, attr->custom_attrs[i].s, cell) < 0)
+				return -1;
+		return 0;
+	}
+	return 0;
+}
+
 /* method that processes a stream and keeps the original order
  * of codecs with the same name */
 static int stream_process(struct sip_msg * msg, struct sdp_stream_cell *cell,
@@ -593,6 +620,13 @@ static int stream_process(struct sip_msg * msg, struct sdp_stream_cell *cell,
 							}
 						}
 					}
+				}
+
+				if (op == DELETE && is_static &&
+						delete_static_payload_lines(msg, cell, &payload->rtp_payload) < 0) {
+					LM_ERR("Unable to add delete lump for a=\n");
+					ret = -1;
+					goto end;
 				}
 
 				{
