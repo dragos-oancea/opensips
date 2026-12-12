@@ -769,7 +769,7 @@ int codec_find(struct sip_msg* msg, str* codec, str* clock)
 		codec->len, codec->s,
 		clock ? clock->len : 0, clock ? clock->s : NULL);
 
-	return do_for_all_streams(msg, codec, clock, NULL, FIND, DESC_NAME);
+	return do_for_all_streams(msg, codec, clock, NULL, FIND, DESC_NAME_AND_CLOCK);
 }
 
 int codec_find_re (struct sip_msg* msg, regex_t* re)
