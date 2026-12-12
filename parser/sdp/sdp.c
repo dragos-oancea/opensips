@@ -417,6 +417,8 @@ int parse_sdp_session(str *sdp_body, int session_num, str *cnt_disp, sdp_info_t*
 	char *v1p, *o1p, *m1p, *m2p, *c1p, *c2p, *a1p, *a2p, *b1p;
 	str tmpstr1,custom_attr;
 	int stream_num, payloadnum, pf;
+	int session_hold = 0;
+	str session_mode;
 	sdp_session_cell_t *session;
 	sdp_stream_cell_t *stream;
 	sdp_payload_attr_t *payload_attr;
@@ -511,6 +513,10 @@ int parse_sdp_session(str *sdp_body, int session_num, str *cnt_disp, sdp_info_t*
 
 		tmpstr1.s = a1p;
 		tmpstr1.len = a2p - a1p;
+
+		/* a session-level direction applies to all the streams that do
+		 * not have their own one (RFC 4566) */
+		extract_sendrecv_mode(&tmpstr1, &session_mode, &session_hold);
 
 		if (add_sdp_attr(tmpstr1, &session->attr) < 0)
 			return -1;
@@ -658,6 +664,12 @@ int parse_sdp_session(str *sdp_body, int session_num, str *cnt_disp, sdp_info_t*
 			if (add_sdp_attr(tmpstr1, &stream->attr) < 0)
 				return -1;
 		}
+		/* no direction of its own (only parsed for streams with payloads) -
+		 * inherit the session-level one; sendrecv_mode is left empty, as it
+		 * must point inside the stream */
+		if (parse_payload_attr && !stream->is_on_hold &&
+				!stream->sendrecv_mode.len && session_hold)
+			stream->is_on_hold = session_hold;
 		/* Let's detect if the media is on hold by checking
 		 * the good old "0.0.0.0" connection address */
 		if (!stream->is_on_hold) {
