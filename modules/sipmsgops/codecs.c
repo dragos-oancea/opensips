@@ -840,12 +840,10 @@ static int handle_streams(struct sip_msg* msg, regex_t* re, regex_t* re2,
 {
 	struct sdp_session_cell *session;
 	struct sdp_stream_cell *stream;
-	struct sdp_stream_cell *prev_stream;
 	regmatch_t pmatch;
 	struct lump *lmp, *l;
 	char *begin, *end;
 	char temp;
-	str body;
 	int match;
 
 	if (msg==NULL || msg==FAKED_REPLY)
@@ -861,9 +859,7 @@ static int handle_streams(struct sip_msg* msg, regex_t* re, regex_t* re2,
 	match = 0;
 	for (session = get_sdp(msg)->sessions; session && !match;
 	     session = session->next) {
-		prev_stream = NULL;
-		for( stream=session->streams ; stream ;
-		prev_stream=stream,stream=stream->next){
+		for( stream=session->streams ; stream ; stream=stream->next){
 			/* check the media in stream, re based */
 			temp = stream->media.s[stream->media.len];
 			stream->media.s[stream->media.len] = 0;
@@ -907,23 +903,12 @@ static int handle_streams(struct sip_msg* msg, regex_t* re, regex_t* re2,
 	if (lmp->len == 0)
 		return -1;
 
-	/* search the boundries of the stream */
-
-	/* look for the beginning of the "m" line */
-	begin = stream->media.s ;
-	while( *(begin-1)!='\n' && *(begin-1)!='\r') begin--;
-
-	/* the end is where the next stream starts */
-	if (prev_stream) {
-		/* there is a stream after */
-		end = prev_stream->media.s ;
-		while( *(end-1)!='\n' && *(end-1)!='\r') end--;
-	} else {
-		/* last stream */
-		body.s = NULL; body.len = 0;
-		get_body(msg, &body);
-		end = body.s + body.len;
-	}
+	/* the stream spans from the beginning of its "m" line up to the next
+	 * stream or, for the last one, to the end of its SDP; do not use the
+	 * end of the message body, as the SDP may be just one part of a
+	 * multipart body */
+	begin = stream->body.s;
+	end = stream->body.s + stream->body.len;
 
 	//LM_DBG(" full stream is [%.*s]\n",end-begin, begin);
 
